@@ -1,0 +1,238 @@
+---
+layout: post
+---
+
+<style>
+.paper-meta {
+  color: #666;
+  font-style: italic;
+  margin-top: -0.5em;
+  margin-bottom: 1.5em;
+}
+
+.callout {
+  border-left: 4px solid #999;
+  border-radius: 0 6px 6px 0;
+  background: #f7f7f7;
+  padding: 0.8em 1em;
+  margin: 1.2em 0;
+}
+.callout .callout-title {
+  display: block;
+  font-weight: bold;
+  font-size: 0.85em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.3em;
+}
+.callout.complexity { border-color: #7b2d8b; background: #f9f4fb; }
+.callout.complexity .callout-title { color: #7b2d8b; }
+.callout.insight { border-color: #2e7d32; background: #f3f9f4; }
+.callout.insight .callout-title { color: #2e7d32; }
+.callout p:last-child { margin-bottom: 0; }
+
+.idea {
+  border: 1px dashed #aaa;
+  border-radius: 8px;
+  padding: 1em 1.2em;
+  margin: 1.5em 0;
+}
+.idea h3 { margin-top: 0; }
+
+figure { margin: 1.5em auto; text-align: center; }
+figure svg { max-width: 100%; height: auto; }
+figcaption { color: #666; font-size: 0.9em; margin-top: 0.4em; }
+
+.footnote { color: #666; font-size: 0.9em; }
+</style>
+
+<h1><a href="https://arxiv.org/abs/2208.11580">Optimal Brain Compression</a></h1>
+<p class="paper-meta">
+  Frantar, Singh &amp; Alistarh, NeurIPS 2022 &mdash;
+  a unified framework for accurate post-training pruning <em>and</em> quantization.
+</p>
+
+<h2>Setup</h2>
+<p>
+Post-training compression is done layer-wise: for each layer $\ell$ with weights
+$W_\ell$ and calibration inputs $X_\ell$, find compressed weights $\widehat{W}_\ell$
+(sparse, quantized, or both) minimizing the layer-wise reconstruction error
+</p>
+\begin{equation}
+\min_{\widehat{W}_\ell} \; \big\lVert W_\ell X_\ell - \widehat{W}_\ell X_\ell \big\rVert_2^2 .
+\end{equation}
+<p>
+Write the layer size as $d = d_{\text{out}} \times d_{\text{in}}$.
+The punchline of the paper is an <em>exact</em> greedy OBS solver whose cost drops from
+the naive $O(d^4)$ to $O(d \cdot d_{\text{in}}^2)$.
+</p>
+
+<h2>Background: Optimal Brain Surgeon</h2>
+<p>
+Choosing which weights to prune is NP-hard, so OBS is a greedy algorithm that prunes
+weights one-by-one: at each step, remove the weight with the smallest loss increase and
+update all remaining weights to compensate,
+</p>
+\begin{equation}
+w_p = \operatorname*{argmin}_{w_p} \; \frac{w_p^2}{[H^{-1}]_{pp}},
+\qquad
+\delta_p = - \frac{w_p}{[H^{-1}]_{pp}} \, H^{-1}_{:,p},
+\end{equation}
+<p>
+where $H^{-1}_{:,p}$ denotes column $p$ of the inverse Hessian.
+Applied directly to a full layer this is hopeless: the Hessian is in
+$\mathbb{R}^{d \times d}$, which we can't even materialize, and inverting it once would be
+$O(d^3)$ &mdash; so algorithms that re-invert after pruning each weight would be $O(d^4)$.
+</p>
+<div class="callout complexity">
+  <span class="callout-title">Naive OBS cost</span>
+  time $O(d^4)$, &ensp; space $O(d^2)$.
+</div>
+
+<h2>Efficient OBS solver (ExactOBS)</h2>
+
+<div class="idea">
+<h3>Idea 1: work with per-row Hessians</h3>
+<p>
+For the squared reconstruction error, the problem decomposes over the
+$d_{\text{out}}$ rows of $W \in \mathbb{R}^{d_{\text{out}} \times d_{\text{in}}}$:
+each row has its own Hessian $H = 2 X X^{T} \in \mathbb{R}^{d_{\text{in}} \times d_{\text{in}}}$
+&mdash; and all rows share the <em>same</em> Hessian initially.
+</p>
+
+<figure>
+<svg viewBox="0 0 640 210" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A row of the weight matrix maps to its own small Hessian">
+  <g font-family="Georgia, serif" font-size="15" fill="#333">
+    <defs>
+      <pattern id="hatch" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="9" stroke="#c0392b" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.55"/>
+      </pattern>
+    </defs>
+    <rect x="40" y="60" width="200" height="80" fill="none" stroke="#333" stroke-width="1.5"/>
+    <rect x="40" y="88" width="200" height="18" fill="#f3d9d6"/>
+    <rect x="40" y="88" width="200" height="18" fill="url(#hatch)" stroke="#c0392b" stroke-width="1"/>
+    <text x="140" y="48" text-anchor="middle" font-style="italic">W</text>
+    <text x="140" y="165" text-anchor="middle" font-size="13" fill="#666" font-style="italic">d<tspan dy="3" font-size="10">in</tspan><tspan dy="-3" font-style="normal"> columns</tspan></text>
+    <text x="18" y="105" text-anchor="middle" font-size="13" fill="#666" font-style="italic" transform="rotate(-90 18 105)">d<tspan dy="3" font-size="10">out</tspan><tspan dy="-3" font-style="normal"> rows</tspan></text>
+    <path d="M 250 97 L 380 97" stroke="#666" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+    <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#666"/></marker></defs>
+    <rect x="400" y="40" width="120" height="120" fill="#fdf6f5"/>
+    <rect x="400" y="40" width="120" height="120" fill="url(#hatch)" stroke="#333" stroke-width="1.5"/>
+    <text x="460" y="28" text-anchor="middle" font-style="italic">H</text>
+    <text x="460" y="180" text-anchor="middle" font-size="13" fill="#666" font-style="italic">d<tspan dy="3" font-size="10">in</tspan><tspan dy="-3"> &#215; d</tspan><tspan dy="3" font-size="10">in</tspan></text>
+  </g>
+</svg>
+<figcaption>Each row of $W$ gets its own $d_{\text{in}} \times d_{\text{in}}$ Hessian, small enough to actually store and invert.</figcaption>
+</figure>
+
+<div class="callout insight">
+  <span class="callout-title">Insight</span>
+  <p>
+  The layer-wise problem decomposes over rows: run OBS on each row of $W$ with its own
+  $d_{\text{in}} \times d_{\text{in}}$ Hessian, which is small enough to actually store and invert.
+  </p>
+</div>
+<p>
+Note that at each global step we don't want to commit to some pre-determined row and its current
+inverse Hessian &mdash; we want to look at <em>all</em> rows and prune the best weight overall.
+Hence all $d_{\text{out}}$ per-row inverse Hessians are kept in memory.
+</p>
+<div class="callout complexity">
+  <span class="callout-title">Cost</span>
+  total time $O(d_{\text{out}} \cdot d_{\text{in}}^4)$, &ensp; memory $O(d_{\text{out}} \cdot d_{\text{in}}^2)$.
+</div>
+</div>
+
+<div class="idea">
+<h3>Idea 2: rank-1 updates of the inverse Hessian</h3>
+<p>
+Look at two consecutive steps of the iterative process. At first we have some $H$ and its
+inverse $H^{-1}$; pruning weight $p$ removes row and column $p$ from $H$, giving $H_{-p}$.
+</p>
+<div class="callout insight">
+  <span class="callout-title">Insight</span>
+  <p>
+  $(H_{-p})^{-1}$ can be computed from $H^{-1}$ directly &mdash; no need to re-invert from
+  scratch &mdash; with a simple rank-1 correction, one step of Gaussian elimination of row and
+  column $p$:
+  </p>
+</div>
+\begin{equation}
+(H_{-p})^{-1} = \Big( H^{-1} - \frac{1}{[H^{-1}]_{pp}} \, {\color{#1a56b0}{H^{-1}_{:,p}}} \, {\color{#c0392b}{H^{-1}_{p,:}}} \Big)_{-p} .
+\end{equation}
+
+<figure>
+<svg viewBox="0 0 300 170" style="width:300px" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gaussian elimination of row and column p of the inverse Hessian">
+  <g font-family="Georgia, serif" font-size="14">
+    <rect x="80" y="20" width="130" height="130" fill="none" stroke="#333" stroke-width="1.5"/>
+    <rect x="150" y="20" width="22" height="130" fill="#d6e4f7" stroke="#1a56b0" stroke-width="1"/>
+    <rect x="80" y="85" width="130" height="22" fill="#f3d9d6" stroke="#c0392b" stroke-width="1"/>
+    <rect x="150" y="85" width="22" height="22" fill="#e6d3ee" stroke="#7b2d8b" stroke-width="1"/>
+    <text x="161" y="14" text-anchor="middle" fill="#1a56b0" font-size="13">col p</text>
+    <text x="250" y="100" fill="#c0392b" font-size="13">row p</text>
+  </g>
+</svg>
+<figcaption>Gaussian elimination of row and column $p$ of $H^{-1}$.</figcaption>
+</figure>
+
+<p class="footnote">
+In practice we don't even need to resize the matrix: the Gaussian elimination formula leaves
+row and column $p$ full of zeros, so they don't influence any future calculations.
+</p>
+<div class="callout complexity">
+  <span class="callout-title">Cost</span>
+  total time $O(d_{\text{out}} \cdot d_{\text{in}}^3)$, &ensp; memory $O(d_{\text{out}} \cdot d_{\text{in}}^2)$.
+</div>
+</div>
+
+<div class="idea">
+<h3>Idea 3: jointly consider all rows</h3>
+<p>
+<b>Observation:</b> within one row, the order in which its weights get pruned does not depend
+on the other rows &mdash; the issue is only that row operations can get <em>interleaved</em> in
+the global greedy order. Even more, the loss increase $\frac{w_p^2}{[H^{-1}]_{pp}}$ of each
+pruning step can also be computed one row at a time.
+</p>
+<div class="callout insight">
+  <span class="callout-title">Insight</span>
+  <p>
+  Completely prune each row on its own (keeping its full per-row inverse Hessian only while
+  processing that row) and record the loss increase of every step &mdash; $O(d)$ numbers total.
+  Then just sort these globally to create the pruning mask $M$.
+  </p>
+  <p>
+  Note that we still need to look at the whole layer because the target sparsity is per layer,
+  not per row &mdash; the global sort of loss increases is what decides how many weights each row loses.
+  </p>
+</div>
+<p>
+Once the per-row masks $M_i$ are known, the remaining weights of each row can be updated in a
+single step with the <em>group</em> OBS formula:
+</p>
+\begin{equation}
+\delta_{M_i} = - H^{-1}_{:,M_i} \big( (H^{-1})_{M_i} \big)^{-1} w_{M_i} .
+\end{equation}
+<div class="callout complexity">
+  <span class="callout-title">Cost</span>
+  total time $O(d_{\text{out}} \cdot d_{\text{in}}^3)$, &ensp; memory $O(d_{\text{out}} \cdot d_{\text{in}} + d_{\text{in}}^2)$.
+</div>
+</div>
+
+<h2>Structured sparsity extensions</h2>
+<ul>
+  <li><b>N:M sparsity</b> &mdash; $N$ non-zero values in every group of $M$ weights.
+    Each row has the same sparsity, so rows can be treated independently; within a row, at each
+    step prune the weight with the lowest loss increase that belongs to a group with fewer than
+    $M - N$ pruned entries.</li>
+  <li><b>Block sparsity</b> &mdash; there are closed-form OBS formulas for pruning whole blocks;
+    the algorithm is otherwise the same.</li>
+</ul>
+
+<h2>Extension to quantization</h2>
+<ul>
+  <li>Greedily quantize the currently &ldquo;easiest&rdquo; weight by the same
+    $\frac{w_p^2}{[H^{-1}]_{pp}}$-style metric (with $w_p - \text{quant}(w_p)$ in place of $w_p$),
+    and adjust all remaining unquantized weights to compensate for the loss of precision.</li>
+  <li><b>Handling outliers:</b> quantize them as soon as they appear, so that there are still
+    many unquantized weights left that can be modified to compensate.</li>
+</ul>

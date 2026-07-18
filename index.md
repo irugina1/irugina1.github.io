@@ -6,13 +6,11 @@ Physics :arrow_forward: CS :arrow_forward: ML
 
 [resume](./IleanaRuginaResume2026.pdf), [github](https://github.com/irugina1)
 
-### Workshop Papers
-* Adib Hasan, **Ileana Rugina**, Alex Wang; *[Pruning for Protection: Increasing Jailbreak Resistance in Aligned LLMs Without Fine-Tuning](https://arxiv.org/abs/2401.10862)*; EMNLP 2024 Workshop BlackBoxNLP
-
-### Conference Papers
-* **Ileana Rugina**, Rumen Dangovski, Li Jing, Preslav Nakov, Marin Soljačić; *[Data-Informed Global Sparseness in Attention Mechanisms for Deep Neural Networks](https://arxiv.org/abs/2012.02030)*; LREC-Coling 2024
-* **Ileana Rugina**, Rumen Dangovski, Mark Veillette, Pooya Khorrami, Brian Cheung, Olga Simek, Marin Soljačić; *[Meta-Learning and Self-Supervised Pretraining for Storm Event Imagery Translation](https://ieee-hpec.org/wp-content/uploads/2023/09/43.pdf)*; IEEE High Performance Extreme Computing Conference 2023; earlier version presented at ICLR AI for Earth and Space Science Workshop 2022
-* Pooya Khorrami, Olga Simek, Brian Cheung, Mark Veillette, Rumen Dangovski, **Ileana Rugina**, Marin Soljačić, Pulkit Agrawal; *[Adapting Deep Learning Models to New Meteorological Contexts Using Transfer Learning](https://ieeexplore.ieee.org/document/9671451)*; IEEE International Conference on Big Data 2021
+### Peer-Reviewed Publications
+* A. Hasan, **I. Rugina**, A. Wang; *[Pruning for Protection: Increasing Jailbreak Resistance in Aligned LLMs Without Fine-Tuning](https://arxiv.org/abs/2401.10862)*; BlackBoxNLP @ EMNLP 2024
+* **I. Rugina**, R. Dangovski, L. Jing, P. Nakov, M. Soljačić; *[Data-Informed Global Sparseness in Attention Mechanisms for Deep Neural Networks](https://arxiv.org/abs/2012.02030)*; LREC-COLING 2024
+* **I. Rugina**, R. Dangovski, M. Veillette, P. Khorrami, B. Cheung, O. Simek, M. Soljačić; *[Meta-Learning and Self-Supervised Pretraining for Storm Event Imagery Translation](https://ieee-hpec.org/wp-content/uploads/2023/09/43.pdf)*; IEEE HPEC 2023
+* P. Khorrami, O. Simek, B. Cheung, M. Veillette, R. Dangovski, **I. Rugina**, M. Soljačić, P. Agrawal; *[Adapting Deep Learning Models to New Meteorological Contexts Using Transfer Learning](https://ieeexplore.ieee.org/document/9671451)*; IEEE Big Data 2021
 
 
 
@@ -31,3 +29,4 @@ These notes contain direct excerpt from relevant papers/ lecture notes/ videos.
 * [Median of Means](./posts/median-of-means.html)
 * [Diffusion Models](./attachments/Diffusion_Models.pdf)
 * [GPU Puzzles](./posts/gpu_puzzles.html)
+* [Optimal Brain Compression](./posts/obc.html)
