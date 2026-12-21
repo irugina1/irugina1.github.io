@@ -29,4 +29,4 @@ These notes contain direct excerpt from relevant papers/ lecture notes/ videos.
 * [Median of Means](./posts/median-of-means.html)
 * [Diffusion Models](./attachments/Diffusion_Models.pdf)
 * [GPU Puzzles](./posts/gpu_puzzles.html)
-* [Optimal Brain Compression](./posts/obc.html)
+* [LLM Compression: OBC, GPTQ](./posts/llm-compression.html)

@@ -37,7 +37,10 @@ layout: post
   padding: 1em 1.2em;
   margin: 1.5em 0;
 }
-.idea h3 { margin-top: 0; }
+.idea h4 {
+  margin-top: 0;
+  font-size: 1.15em;
+}
 
 figure { margin: 1.5em auto; text-align: center; }
 figure svg { max-width: 100%; height: auto; }
@@ -46,13 +49,18 @@ figcaption { color: #666; font-size: 0.9em; margin-top: 0.4em; }
 .footnote { color: #666; font-size: 0.9em; }
 </style>
 
-<h1><a href="https://arxiv.org/abs/2208.11580">Optimal Brain Compression</a></h1>
+<h1>LLM Compression</h1>
+<p class="paper-meta">
+  Notes on post-training compression: OBC and its LLM-scale successor GPTQ.
+</p>
+
+<h2><a href="https://arxiv.org/abs/2208.11580">Optimal Brain Compression</a></h2>
 <p class="paper-meta">
   Frantar, Singh &amp; Alistarh, NeurIPS 2022 &mdash;
   a unified framework for accurate post-training pruning <em>and</em> quantization.
 </p>
 
-<h2>Setup</h2>
+<h3>Setup</h3>
 <p>
 Post-training compression is done layer-wise: for each layer $\ell$ with weights
 $W_\ell$ and calibration inputs $X_\ell$, find compressed weights $\widehat{W}_\ell$
@@ -64,10 +72,13 @@ $W_\ell$ and calibration inputs $X_\ell$, find compressed weights $\widehat{W}_\
 <p>
 Write the layer size as $d = d_{\text{out}} \times d_{\text{in}}$.
 The punchline of the paper is an <em>exact</em> greedy OBS solver whose cost drops from
-the naive $O(d^4)$ to $O(d \cdot d_{\text{in}}^2)$.
+the naive $O(d^4)$ to $O(d \cdot d_{\text{in}}^2)$: the resulting method (OBC/OBQ) prunes or
+quantizes weights one-by-one, feeding the error of each step back into the not-yet-visited
+weights to compensate, and works for models up to $\sim$100 million parameters in a few
+GPU hours.
 </p>
 
-<h2>Background: Optimal Brain Surgeon</h2>
+<h3>Background: Optimal Brain Surgeon</h3>
 <p>
 Choosing which weights to prune is NP-hard, so OBS is a greedy algorithm that prunes
 weights one-by-one: at each step, remove the weight with the smallest loss increase and
@@ -89,10 +100,10 @@ $O(d^3)$ &mdash; so algorithms that re-invert after pruning each weight would be
   time $O(d^4)$, &ensp; space $O(d^2)$.
 </div>
 
-<h2>Efficient OBS solver (ExactOBS)</h2>
+<h3>Efficient OBS solver (ExactOBS)</h3>
 
 <div class="idea">
-<h3>Idea 1: work with per-row Hessians</h3>
+<h4>Idea 1: work with per-row Hessians</h4>
 <p>
 For the squared reconstruction error, the problem decomposes over the
 $d_{\text{out}}$ rows of $W \in \mathbb{R}^{d_{\text{out}} \times d_{\text{in}}}$:
@@ -144,7 +155,7 @@ Hence all $d_{\text{out}}$ per-row inverse Hessians are kept in memory.
 </div>
 
 <div class="idea">
-<h3>Idea 2: rank-1 updates of the inverse Hessian</h3>
+<h4>Idea 2: rank-1 updates of the inverse Hessian</h4>
 <p>
 Look at two consecutive steps of the iterative process. At first we have some $H$ and its
 inverse $H^{-1}$; pruning weight $p$ removes row and column $p$ from $H$, giving $H_{-p}$.
@@ -186,9 +197,9 @@ row and column $p$ full of zeros, so they don't influence any future calculation
 </div>
 
 <div class="idea">
-<h3>Idea 3: jointly consider all rows</h3>
+<h4>Idea 3: jointly consider all rows</h4>
 <p>
-<b>Observation:</b> within one row, the order in which its weights get pruned does not depend
+Observation: within one row, the order in which its weights get pruned does not depend
 on the other rows &mdash; the issue is only that row operations can get <em>interleaved</em> in
 the global greedy order. Even more, the loss increase $\frac{w_p^2}{[H^{-1}]_{pp}}$ of each
 pruning step can also be computed one row at a time.
@@ -218,7 +229,7 @@ single step with the <em>group</em> OBS formula:
 </div>
 </div>
 
-<h2>Structured sparsity extensions</h2>
+<h3>Structured sparsity extensions</h3>
 <ul>
   <li><b>N:M sparsity</b> &mdash; $N$ non-zero values in every group of $M$ weights.
     Each row has the same sparsity, so rows can be treated independently; within a row, at each
@@ -228,11 +239,158 @@ single step with the <em>group</em> OBS formula:
     the algorithm is otherwise the same.</li>
 </ul>
 
-<h2>Extension to quantization</h2>
+<h3>Extension to quantization</h3>
 <ul>
   <li>Greedily quantize the currently &ldquo;easiest&rdquo; weight by the same
     $\frac{w_p^2}{[H^{-1}]_{pp}}$-style metric (with $w_p - \text{quant}(w_p)$ in place of $w_p$),
     and adjust all remaining unquantized weights to compensate for the loss of precision.</li>
   <li><b>Handling outliers:</b> quantize them as soon as they appear, so that there are still
     many unquantized weights left that can be modified to compensate.</li>
+</ul>
+
+<h2><a href="https://arxiv.org/abs/2210.17323">GPTQ</a></h2>
+<p class="paper-meta">
+  Frantar, Ashkboos, Hoefler &amp; Alistarh, ICLR 2023 &mdash;
+  one-shot weight quantization of GPT-scale models (OPT-175B, BLOOM-176B) down to 3&ndash;4 bits.
+</p>
+
+<h3>From OBQ to GPTQ</h3>
+<p>
+OBQ tops out around $\sim$100M parameters, but LLMs are 1000$\times$ larger: for OPT-175B a
+single layer has $d_{\text{in}}, d_{\text{out}} \sim 10^4$, so even $O(d_{\text{out}} \cdot
+d_{\text{in}}^3)$ per layer is far too slow. GPTQ keeps the same layer-wise objective and the
+same quantize-one-weight-then-compensate error feedback, and makes it tractable with three ideas.
+</p>
+<p>
+The model is processed one transformer block at a time, <em>sequentially</em>: the calibration
+inputs $X_\ell$ for each block are the activations produced by the already-quantized earlier
+blocks, so later layers compensate for the errors of earlier ones.
+</p>
+
+<div class="idea">
+<h4>Idea 1: quantize in a fixed order &mdash; the same for all rows</h4>
+<p>
+OBQ picks the next weight greedily per row, so every row follows its own order and needs its own
+inverse-Hessian sequence. At LLM scale the greedy order turns out to buy very little accuracy.
+</p>
+<div class="callout insight">
+  <span class="callout-title">Insight</span>
+  <p>
+  Relax the greedy ordering: quantize the entries of <em>all</em> rows in the same fixed column
+  order (simply left to right). The Hessian updates depend only on <em>which</em> columns have been
+  processed &mdash; never on the weight values &mdash; so the per-row Hessians stay the same
+  throughout the whole execution, not just at the beginning. The rank-1 inverse-Hessian updates
+  are computed only $d_{\text{in}}$ times, not $d$ times.
+  </p>
+</div>
+<p>
+Quantizing column $q$ then updates all not-yet-quantized columns $F$ of every row at once:
+</p>
+\begin{equation}
+\delta_{:,F} = - \frac{W_{:,q} - \text{quant}(W_{:,q})}{[H^{-1}]_{qq}} \, H^{-1}_{q,F} .
+\end{equation}
+<div class="callout complexity">
+  <span class="callout-title">Cost</span>
+  total time $O\!\big(d_{\text{in}}^2 \cdot \max( d_{\text{out}}, d_{\text{in}} )\big)$
+  &mdash; a factor of $\min(d_{\text{in}}, d_{\text{out}})$ better than OBQ.
+</div>
+</div>
+
+<div class="idea">
+<h4>Idea 2: lazy batched updates</h4>
+<p>
+This one is more of an engineering trick &mdash; it does not change the underlying algorithm.
+The update above touches <em>every</em> remaining column at every step: very few
+FLOPs per memory access, and we want to move towards more compute-bound operations on GPUs.
+All &ldquo;lazy batching&rdquo; says is to consider groups of columns:
+</p>
+<div class="callout insight">
+  <span class="callout-title">Insight</span>
+  <p>
+  Process columns in blocks of $B = 128$. Right after quantizing a column, feed its error back
+  only into the unquantized columns of the <em>current</em> block; then propagate errors into the
+  other blocks &mdash; from all columns in the current block at once &mdash; when we finish
+  quantizing this block.
+  </p>
+</div>
+
+<figure>
+<svg viewBox="0 0 660 285" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Columns of W grouped into already-quantized, current block, and future blocks, with intra-block and inter-block error feedback arrows">
+  <g font-family="Georgia, serif" font-size="13" fill="#333">
+    <defs>
+      <pattern id="hatchDone" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="9" stroke="#2e7d32" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.55"/>
+      </pattern>
+      <pattern id="hatchFuture" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="9" stroke="#e07030" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.55"/>
+      </pattern>
+      <marker id="arrowP" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#7b2d8b"/></marker>
+      <marker id="arrowO" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#e07030"/></marker>
+    </defs>
+    <rect x="60" y="70" width="160" height="120" fill="#f1f7f1"/>
+    <rect x="60" y="70" width="160" height="120" fill="url(#hatchDone)"/>
+    <rect x="220" y="70" width="120" height="120" fill="#faf5fb"/>
+    <rect x="238" y="70" width="18" height="120" fill="#e6d3ee" stroke="#7b2d8b" stroke-width="1.2"/>
+    <rect x="220" y="70" width="120" height="120" fill="none" stroke="#7b2d8b" stroke-width="1.2" stroke-dasharray="5 3"/>
+    <rect x="340" y="70" width="180" height="120" fill="#fdf7f2"/>
+    <rect x="340" y="70" width="180" height="120" fill="url(#hatchFuture)"/>
+    <rect x="60" y="70" width="460" height="120" fill="none" stroke="#333" stroke-width="1.5"/>
+    <text x="140" y="58" text-anchor="middle" fill="#2e7d32">already quantized</text>
+    <text x="280" y="58" text-anchor="middle" fill="#7b2d8b">current block</text>
+    <text x="430" y="58" text-anchor="middle" fill="#e07030">future blocks</text>
+    <text x="165" y="38" text-anchor="end" fill="#7b2d8b">current column</text>
+    <path d="M 172 35 L 242 66" stroke="#7b2d8b" stroke-width="1" fill="none" marker-end="url(#arrowP)"/>
+    <text x="38" y="130" text-anchor="middle" font-style="italic" fill="#666" transform="rotate(-90 38 130)">d<tspan dy="3" font-size="10">out</tspan></text>
+    <path d="M 250 196 Q 279 228 308 196" fill="none" stroke="#7b2d8b" stroke-width="1.5" marker-end="url(#arrowP)"/>
+    <text x="279" y="245" text-anchor="middle" fill="#7b2d8b">&#9312; after every column</text>
+    <path d="M 316 200 Q 376 252 436 200" fill="none" stroke="#e07030" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrowO)"/>
+    <text x="376" y="270" text-anchor="middle" fill="#e07030">&#9313; when the block is done</text>
+  </g>
+</svg>
+<figcaption>Error feedback in two stages: &#9312; right after quantizing a column, only into the unquantized
+columns of the current block; &#9313; once per block, from all its columns into the future blocks at once.</figcaption>
+</figure>
+
+<div class="callout complexity">
+  <span class="callout-title">Cost</span>
+  same asymptotics, but roughly an order of magnitude faster in practice on large models
+  (much better GPU utilization).
+</div>
+</div>
+
+<div class="idea">
+<h4>Idea 3: Cholesky reformulation</h4>
+<p>
+At $d_{\text{in}} \sim 10^4$, repeatedly applying the rank-1 Gaussian-elimination downdates to
+$H^{-1}$ accumulates enough floating-point error that $H$ can lose positive-definiteness, and the
+compensation updates blow up.
+</p>
+<div class="callout insight">
+  <span class="callout-title">Insight</span>
+  <p>
+  With a fixed left-to-right order, the only thing step $q$ ever needs is row $q$ of the
+  <em>current</em> inverse Hessian restricted to the remaining columns &mdash; and these rows are
+  precisely (up to scaling) the rows of the Cholesky factor of the <em>initial</em> $H^{-1}$.
+  So compute one Cholesky decomposition up front and never update it.
+  </p>
+</div>
+<p class="footnote">
+For extra stability the Hessian diagonal is dampened first: $H \leftarrow H + \lambda I$ with
+$\lambda$ about 1% of the average diagonal entry.
+</p>
+<div class="callout complexity">
+  <span class="callout-title">Cost</span>
+  one $O(d_{\text{in}}^3)$ Cholesky per layer, numerically stable at 175B scale.
+</div>
+</div>
+
+<h3>Results</h3>
+<ul>
+  <li>Quantizes OPT-175B and BLOOM-176B in $\sim$4 hours on a single A100.</li>
+  <li>4-bit with negligible perplexity increase; 3-bit with a small one &mdash; more than doubling
+    the compression of prior one-shot methods at this scale, and enough to fit OPT-175B in a
+    single GPU server.</li>
+  <li>Generation is memory-bandwidth bound, so the compressed weights also speed up inference:
+    $\sim$3.25$\times$ on A100, $\sim$4.5$\times$ on A6000.</li>
+  <li>Still reasonable accuracy at 2-bit / ternary in extreme settings.</li>
 </ul>
